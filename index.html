@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Options Profit Calculator</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <header>
+        <div class="header-content">
+            <h1>Options Profit Calculator</h1>
+            <p>Visualize potential returns before you trade</p>
+        </div>
+    </header>
+
+    <main>
+        <!-- Stock Lookup Section -->
+        <section class="stock-lookup card">
+            <h2>Stock Lookup</h2>
+            <div class="lookup-row">
+                <input type="text" id="ticker-input" placeholder="Enter ticker (e.g., AAPL)" />
+                <button id="fetch-data-btn" onclick="fetchStockData()">Get Quote</button>
+            </div>
+            <div id="stock-info" class="stock-info hidden">
+                <div class="stock-price-display">
+                    <span class="stock-symbol" id="display-symbol">--</span>
+                    <span class="stock-price" id="display-price">$--</span>
+                    <span class="stock-change" id="display-change">--</span>
+                </div>
+                <div class="stock-details">
+                    <div><strong>Open:</strong> <span id="display-open">--</span></div>
+                    <div><strong>High:</strong> <span id="display-high">--</span></div>
+                    <div><strong>Low:</strong> <span id="display-low">--</span></div>
+                    <div><strong>Volume:</strong> <span id="display-volume">--</span></div>
+                    <div><strong>52W High:</strong> <span id="display-52high">--</span></div>
+                    <div><strong>52W Low:</strong> <span id="display-52low">--</span></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Strategy Selection -->
+        <section class="strategy-selection card">
+            <h2>Select Strategy</h2>
+            <div class="strategy-tabs">
+                <button class="tab-btn active" data-category="basic">Basic</button>
+                <button class="tab-btn" data-category="spreads">Spreads</button>
+                <button class="tab-btn" data-category="advanced">Advanced</button>
+                <button class="tab-btn" data-category="custom">Custom</button>
+            </div>
+
+            <div class="strategy-grid" id="strategy-grid">
+                <!-- Basic Strategies -->
+                <div class="strategy-card" data-strategy="long-call" data-category="basic">
+                    <div class="strategy-icon">📈</div>
+                    <h3>Long Call</h3>
+                    <p>Bullish bet with limited risk</p>
+                </div>
+                <div class="strategy-card" data-strategy="long-put" data-category="basic">
+                    <div class="strategy-icon">📉</div>
+                    <h3>Long Put</h3>
+                    <p>Bearish bet with limited risk</p>
+                </div>
+                <div class="strategy-card" data-strategy="covered-call" data-category="basic">
+                    <div class="strategy-icon">🛡️</div>
+                    <h3>Covered Call</h3>
+                    <p>Generate income on stock holdings</p>
+                </div>
+                <div class="strategy-card" data-strategy="cash-secured-put" data-category="basic">
+                    <div class="strategy-icon">💵</div>
+                    <h3>Cash Secured Put</h3>
+                    <p>Get paid to buy at lower price</p>
+                </div>
+                <div class="strategy-card" data-strategy="naked-call" data-category="basic">
+                    <div class="strategy-icon">⚠️</div>
+                    <h3>Naked Call</h3>
+                    <p>High risk, unlimited loss potential</p>
+                </div>
+                <div class="strategy-card" data-strategy="naked-put" data-category="basic">
+                    <div class="strategy-icon">⚠️</div>
+                    <h3>Naked Put</h3>
+                    <p>High risk short put</p>
+                </div>
+
+                <!-- Spread Strategies -->
+                <div class="strategy-card hidden" data-strategy="bull-call-spread" data-category="spreads">
+                    <div class="strategy-icon">🐂</div>
+                    <h3>Bull Call Spread</h3>
+                    <p>Limited risk bullish strategy</p>
+                </div>
+                <div class="strategy-card hidden" data-strategy="bear-put-spread" data-category="spreads">
+                    <div class="strategy-icon">🐻</div>
+                    <h3>Bear Put Spread</h3>
+                    <p>Limited risk bearish strategy</p>
+                </div>
+                <div class="strategy-card hidden" data-strategy="bull-put-spread" data-category="spreads">
+                    <div class="strategy-icon">🐂</div>
+                    <h3>Bull Put Spread</h3>
+                    <p>Credit spread, bullish outlook</p>
+                </div>
+                <div class="strategy-card hidden" data-strategy="bear-call-spread" data-category="spreads">
+                    <div class="strategy-icon">🐻</div>
+                    <h3>Bear Call Spread</h3>
+                    <p>Credit spread, bearish outlook</p>
+                </div>
+                <div class="strategy-card hidden" data-strategy="calendar-spread" data-category="spreads">
+                    <div class="strategy-icon">📅</div>
+                    <h3>Calendar Spread</h3>
+                    <p>Profit from time decay</p>
+                </div>
+                <div class="strategy-card hidden" data-strategy="diagonal-spread" data-category="spreads">
+                    <div class="strategy-icon">↗️</div>
+                    <h3>Diagonal Spread</h3>
+                    <p>Different strikes and expirations</p>
+                </div>
+
+                <!-- Advanced Strategies -->
+                <div class="strategy-card hidden" data-strategy="iron-condor" data-category="advanced">
+                    <div class="strategy-icon">🦅</div>
+                    <h3>Iron Condor</h3>
+                    <p>Profit from low volatility</p>
+                </div>
+                <div class="strategy-card hidden" data-strategy="iron-butterfly" data-category="advanced">
+                    <div class="strategy-icon">🦋</div>
+                    <h3>Iron Butterfly</h3>
+                    <p>Neutral strategy, max profit at strike</p>
+                </div>
+                <div class="strategy-card hidden" data-strategy="long-straddle" data-category="advanced">
+                    <div class="strategy-icon">↕️</div>
+                    <h3>Long Straddle</h3>
+                    <p>Profit from big moves either direction</p>
+                </div>
+                <div class="strategy-card hidden" data-strategy="long-strangle" data-category="advanced">
+                    <div class="strategy-icon">🎯</div>
+                    <h3>Long Strangle</h3>
+                    <p>Cheaper straddle alternative</p>
+                </div>
+                <div class="strategy-card hidden" data-strategy="short-straddle" data-category="advanced">
+                    <div class="strategy-icon">⚡</div>
+                    <h3>Short Straddle</h3>
+                    <p>Profit from low volatility</p>
+                </div>
+                <div class="strategy-card hidden" data-strategy="short-strangle" data-category="advanced">
+                    <div class="strategy-icon">💎</div>
+                    <h3>Short Strangle</h3>
+                    <p>Wider profit zone than straddle</p>
+                </div>
+                <div class="strategy-card hidden" data-strategy="butterfly" data-category="advanced">
+                    <div class="strategy-icon">🦋</div>
+                    <h3>Butterfly Spread</h3>
+                    <p>Limited risk, limited reward</p>
+                </div>
+                <div class="strategy-card hidden" data-strategy="collar" data-category="advanced">
+                    <div class="strategy-icon">🔒</div>
+                    <h3>Collar</h3>
+                    <p>Protect stock with options</p>
+                </div>
+
+                <!-- Custom Strategy -->
+                <div class="strategy-card hidden" data-strategy="custom" data-category="custom">
+                    <div class="strategy-icon">🔧</div>
+                    <h3>Custom Strategy</h3>
+                    <p>Build your own multi-leg strategy</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- Options Input Section -->
+        <section class="options-input card" id="options-input-section">
+            <h2 id="strategy-title">Configure Strategy</h2>
+            <p id="strategy-description" class="strategy-desc"></p>
+
+            <!-- Common Inputs -->
+            <div class="input-group">
+                <label>Stock Price ($)</label>
+                <input type="number" id="stock-price" value="100" step="0.01" onchange="calculate()" />
+            </div>
+
+            <div class="input-group">
+                <label>Days to Expiration</label>
+                <input type="number" id="days-to-expiry" value="30" min="1" max="365" onchange="calculate()" />
+            </div>
+
+            <div class="input-group">
+                <label>Implied Volatility (%)</label>
+                <input type="number" id="iv" value="30" step="0.1" min="1" max="200" onchange="calculate()" />
+            </div>
+
+            <div class="input-group">
+                <label>Risk-Free Rate (%)</label>
+                <input type="number" id="risk-free-rate" value="5" step="0.1" onchange="calculate()" />
+            </div>
+
+            <div class="input-group">
+                <label>Number of Contracts</label>
+                <input type="number" id="contracts" value="1" min="1" onchange="calculate()" />
+            </div>
+
+            <!-- Leg Inputs Container -->
+            <div id="legs-container">
+                <!-- Legs will be dynamically added here -->
+            </div>
+
+            <!-- Custom Strategy Builder -->
+            <div id="custom-builder" class="hidden">
+                <button class="add-leg-btn" onclick="addCustomLeg()">+ Add Leg</button>
+            </div>
+        </section>
+
+        <!-- Results Section -->
+        <section class="results card">
+            <h2>Analysis Results</h2>
+
+            <div class="results-summary">
+                <div class="result-box profit">
+                    <span class="result-label">Max Profit</span>
+                    <span class="result-value" id="max-profit">$0</span>
+                </div>
+                <div class="result-box loss">
+                    <span class="result-label">Max Loss</span>
+                    <span class="result-value" id="max-loss">$0</span>
+                </div>
+                <div class="result-box neutral">
+                    <span class="result-label">Break Even</span>
+                    <span class="result-value" id="break-even">$0</span>
+                </div>
+                <div class="result-box neutral">
+                    <span class="result-label">Risk/Reward</span>
+                    <span class="result-value" id="risk-reward">0:0</span>
+                </div>
+            </div>
+
+            <div class="greeks-display">
+                <h3>The Greeks</h3>
+                <div class="greeks-grid">
+                    <div class="greek-item">
+                        <span class="greek-name">Delta (Δ)</span>
+                        <span class="greek-value" id="greek-delta">0.00</span>
+                    </div>
+                    <div class="greek-item">
+                        <span class="greek-name">Gamma (Γ)</span>
+                        <span class="greek-value" id="greek-gamma">0.00</span>
+                    </div>
+                    <div class="greek-item">
+                        <span class="greek-name">Theta (Θ)</span>
+                        <span class="greek-value" id="greek-theta">0.00</span>
+                    </div>
+                    <div class="greek-item">
+                        <span class="greek-name">Vega (ν)</span>
+                        <span class="greek-value" id="greek-vega">0.00</span>
+                    </div>
+                    <div class="greek-item">
+                        <span class="greek-name">Rho (ρ)</span>
+                        <span class="greek-value" id="greek-rho">0.00</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Charts Section -->
+        <section class="charts card">
+            <h2>Profit/Loss Visualization</h2>
+            <div class="chart-controls">
+                <button class="chart-btn active" data-chart="pnl">P&L at Expiry</button>
+                <button class="chart-btn" data-chart="time">P&L Over Time</button>
+                <button class="chart-btn" data-chart="probability">Probability</button>
+            </div>
+            <div class="chart-container">
+                <canvas id="pnl-chart"></canvas>
+            </div>
+        </section>
+
+        <!-- Option Finder Section -->
+        <section class="option-finder card">
+            <h2>Option Finder</h2>
+            <p>Find optimal options based on your price target</p>
+            <div class="finder-inputs">
+                <div class="input-group">
+                    <label>Target Price ($)</label>
+                    <input type="number" id="target-price" value="110" step="0.01" />
+                </div>
+                <div class="input-group">
+                    <label>Target Date</label>
+                    <input type="date" id="target-date" />
+                </div>
+                <div class="input-group">
+                    <label>Direction</label>
+                    <select id="finder-direction">
+                        <option value="bullish">Bullish</option>
+                        <option value="bearish">Bearish</option>
+                    </select>
+                </div>
+                <button onclick="findOptimalOptions()">Find Options</button>
+            </div>
+            <div id="finder-results" class="finder-results hidden">
+                <!-- Results will be populated here -->
+            </div>
+        </section>
+
+        <!-- Comparison Table -->
+        <section class="comparison card">
+            <h2>Stock vs Options Comparison</h2>
+            <table id="comparison-table">
+                <thead>
+                    <tr>
+                        <th>Scenario</th>
+                        <th>Stock P&L</th>
+                        <th>Options P&L</th>
+                        <th>Leverage</th>
+                    </tr>
+                </thead>
+                <tbody id="comparison-body">
+                    <!-- Dynamically populated -->
+                </tbody>
+            </table>
+        </section>
+    </main>
+
+    <footer>
+        <p>Options trading involves significant risk. This calculator is for educational purposes only.</p>
+        <p>Market data provided for informational purposes. Always verify with your broker.</p>
+    </footer>
+
+    <script src="blackscholes.js"></script>
+    <script src="strategies.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>
