@@ -211,20 +211,15 @@ const Strategies = {
             return (stockPrice - S) * quantity * multiplier;
         }
 
-        const strike = leg.strike;
-        const optionType = leg.type;
-        const entryPrice = leg.premium;
+        const remainingT = Math.max(0, leg.daysOffset || 0) / 365;
+        const currentValue = remainingT > 0
+            ? BlackScholes.optionPrice(stockPrice, leg.strike, remainingT, r, sigma, leg.type)
+            : (leg.type === 'call'
+                ? Math.max(0, stockPrice - leg.strike)
+                : Math.max(0, leg.strike - stockPrice));
 
-        // Calculate option value at expiration
-        let expirationValue;
-        if (optionType === 'call') {
-            expirationValue = Math.max(0, stockPrice - strike);
-        } else {
-            expirationValue = Math.max(0, strike - stockPrice);
-        }
-
-        // P&L = (Exit Value - Entry Price) * multiplier * 100 (contract multiplier) * quantity
-        return (expirationValue - entryPrice) * multiplier * 100 * quantity;
+        // P&L = (Value at analysis horizon - entry price) * multiplier * 100 (contract multiplier) * quantity
+        return (currentValue - leg.premium) * multiplier * 100 * quantity;
     },
 
     /**
@@ -282,7 +277,12 @@ const Strategies = {
                 if (leg.type === 'stock') {
                     pnl += (targetPrice - S) * (leg.quantity || 100) * (leg.position === 'long' ? 1 : -1);
                 } else {
-                    const currentValue = BlackScholes.optionPrice(targetPrice, leg.strike, T, r, sigma, leg.type);
+                    const remainingT = Math.max(T + ((leg.daysOffset || 0) / 365), 0);
+                    const currentValue = remainingT > 0
+                        ? BlackScholes.optionPrice(targetPrice, leg.strike, remainingT, r, sigma, leg.type)
+                        : (leg.type === 'call'
+                            ? Math.max(0, targetPrice - leg.strike)
+                            : Math.max(0, leg.strike - targetPrice));
                     const multiplier = leg.position === 'long' ? 1 : -1;
                     const quantity = leg.quantity || 1;
                     pnl += (currentValue - leg.premium) * multiplier * 100 * quantity;
@@ -331,19 +331,27 @@ const Strategies = {
             maxLoss = Math.min(maxLoss, pnl);
         }
 
-        // Check for unlimited scenarios
-        const hasShortCall = legs.some(l => l.type === 'call' && l.position === 'short');
-        const hasLongCall = legs.some(l => l.type === 'call' && l.position === 'long');
-        const hasShortPut = legs.some(l => l.type === 'put' && l.position === 'short');
-        const hasStock = legs.some(l => l.type === 'stock');
+        // Determine whether the strategy is capped on the upside by inspecting its asymptotic slope.
+        const upsideSlope = legs.reduce((total, leg) => {
+            const direction = leg.position === 'long' ? 1 : -1;
+            const quantity = leg.quantity || 1;
 
-        // Unlimited loss if naked short call (no stock or long call to cover)
-        if (hasShortCall && !hasStock && !hasLongCall) {
+            if (leg.type === 'stock') {
+                return total + direction * quantity;
+            }
+
+            if (leg.type === 'call') {
+                return total + direction * quantity * 100;
+            }
+
+            return total;
+        }, 0);
+
+        if (upsideSlope < 0) {
             maxLoss = -Infinity;
         }
 
-        // Unlimited profit if long call with no short call capping it
-        if (hasLongCall && !hasShortCall) {
+        if (upsideSlope > 0) {
             maxProfit = Infinity;
         }
 
@@ -370,7 +378,8 @@ const Strategies = {
             if (leg.type === 'stock') {
                 totalDelta += quantity * multiplier;
             } else {
-                const greeks = BlackScholes.allGreeks(S, leg.strike, T, r, sigma, leg.type);
+                const legT = Math.max(T + ((leg.daysOffset || 0) / 365), 1 / 365);
+                const greeks = BlackScholes.allGreeks(S, leg.strike, legT, r, sigma, leg.type);
                 totalDelta += greeks.delta * multiplier * quantity * 100;
                 totalGamma += greeks.gamma * multiplier * quantity * 100;
                 totalTheta += greeks.theta * multiplier * quantity * 100;

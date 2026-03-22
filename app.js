@@ -7,6 +7,7 @@ let currentStrategy = 'long-call';
 let currentLegs = [];
 let pnlChart = null;
 let stockData = null;
+let activeChartType = 'pnl';
 
 // API Configuration - Using Yahoo Finance via a proxy or alternative
 const API_ENDPOINTS = {
@@ -27,6 +28,7 @@ document.addEventListener('DOMContentLoaded', () => {
     initializeChart();
     setDefaultDate();
     selectStrategy('long-call');
+    document.querySelector('.strategy-card[data-strategy="long-call"]')?.classList.add('selected');
 
     // Add enter key support for ticker input
     document.getElementById('ticker-input').addEventListener('keypress', (e) => {
@@ -92,7 +94,8 @@ function initializeChartButtons() {
         btn.addEventListener('click', () => {
             buttons.forEach(b => b.classList.remove('active'));
             btn.classList.add('active');
-            updateChart(btn.dataset.chart);
+            activeChartType = btn.dataset.chart;
+            updateChart(activeChartType);
         });
     });
 }
@@ -128,9 +131,15 @@ function initializeChart() {
                     callbacks: {
                         label: (context) => {
                             const value = context.parsed.y;
+                            if (activeChartType === 'probability') {
+                                return `Density: ${value.toFixed(2)}`;
+                            }
                             return `P&L: $${value.toFixed(2)}`;
                         },
                         title: (context) => {
+                            if (activeChartType === 'time') {
+                                return `Day ${context[0].label}`;
+                            }
                             return `Stock Price: $${parseFloat(context[0].label).toFixed(2)}`;
                         }
                     }
@@ -147,8 +156,12 @@ function initializeChart() {
                         text: 'Stock Price ($)'
                     },
                     ticks: {
-                        callback: (value, index, values) => {
-                            return '$' + parseFloat(value).toFixed(0);
+                        callback: function(value) {
+                            if (activeChartType === 'time') {
+                                return `Day ${value}`;
+                            }
+                            const label = this.getLabelForValue ? this.getLabelForValue(value) : value;
+                            return '$' + parseFloat(label).toFixed(0);
                         }
                     }
                 },
@@ -192,13 +205,15 @@ async function fetchStockData() {
             document.getElementById('stock-price').value = data.price.toFixed(2);
 
             // Estimate IV from recent price movement if available
-            if (data.regularMarketDayRange) {
+            if (typeof data.high === 'number' && typeof data.low === 'number' && data.price > 0) {
                 const range = data.high - data.low;
                 const estimatedIV = (range / data.price) * 100 * Math.sqrt(252);
                 document.getElementById('iv').value = Math.min(100, Math.max(10, estimatedIV)).toFixed(1);
             }
 
             calculate();
+        } else {
+            useDemoData(ticker);
         }
     } catch (error) {
         console.error('Error fetching stock data:', error);
@@ -358,7 +373,8 @@ function buildLegsFromStrategy(strategy) {
 
     strategy.legs.forEach((legDef, index) => {
         const strike = stockPrice + (legDef.strikeOffset || 0);
-        const T = parseFloat(document.getElementById('days-to-expiry').value) / 365;
+        const baseDays = parseFloat(document.getElementById('days-to-expiry').value) || 30;
+        const T = Math.max(baseDays + (legDef.daysOffset || 0), 1) / 365;
         const r = parseFloat(document.getElementById('risk-free-rate').value) / 100;
         const sigma = parseFloat(document.getElementById('iv').value) / 100;
 
@@ -461,7 +477,8 @@ function updateLeg(index, field, value) {
         // Recalculate premium if strike changes
         if (field === 'strike' && currentLegs[index].type !== 'stock') {
             const S = parseFloat(document.getElementById('stock-price').value) || 100;
-            const T = parseFloat(document.getElementById('days-to-expiry').value) / 365;
+            const baseDays = parseFloat(document.getElementById('days-to-expiry').value) || 30;
+            const T = Math.max(baseDays + (currentLegs[index].daysOffset || 0), 1) / 365;
             const r = parseFloat(document.getElementById('risk-free-rate').value) / 100;
             const sigma = parseFloat(document.getElementById('iv').value) / 100;
 
@@ -485,7 +502,7 @@ function updateLeg(index, field, value) {
  */
 function addCustomLeg() {
     const stockPrice = parseFloat(document.getElementById('stock-price').value) || 100;
-    const T = parseFloat(document.getElementById('days-to-expiry').value) / 365;
+    const T = (parseFloat(document.getElementById('days-to-expiry').value) || 30) / 365;
     const r = parseFloat(document.getElementById('risk-free-rate').value) / 100;
     const sigma = parseFloat(document.getElementById('iv').value) / 100;
 
@@ -544,7 +561,8 @@ function calculate() {
     // Update premiums based on current parameters
     currentLegs.forEach((leg, index) => {
         if (leg.type !== 'stock') {
-            const theoretical = BlackScholes.optionPrice(S, leg.strike, T, r, sigma, leg.type);
+            const legT = Math.max(days + (leg.daysOffset || 0), 1) / 365;
+            const theoretical = BlackScholes.optionPrice(S, leg.strike, legT, r, sigma, leg.type);
             // Only auto-update if premium is close to theoretical (user hasn't manually adjusted)
             const legDiv = document.querySelector(`.leg-input[data-index="${index}"]`);
             if (legDiv) {
@@ -585,7 +603,7 @@ function calculate() {
     document.getElementById('greek-rho').textContent = greeks.rho.toFixed(2);
 
     // Update chart
-    updateChart('pnl');
+    updateChart(activeChartType);
 
     // Update comparison table
     updateComparisonTable();
@@ -596,6 +614,7 @@ function calculate() {
  */
 function updateChart(type) {
     if (!pnlChart || currentLegs.length === 0) return;
+    activeChartType = type;
 
     const S = parseFloat(document.getElementById('stock-price').value) || 100;
     const days = parseFloat(document.getElementById('days-to-expiry').value) || 30;
@@ -611,7 +630,7 @@ function updateChart(type) {
             const pnlData = Strategies.calculatePnLRange(currentLegs, S, T, r, sigma, contracts);
             labels = pnlData.prices.map(p => p.toFixed(2));
             data = pnlData.pnls;
-            label = 'P&L at Expiration';
+            label = currentLegs.some(leg => (leg.daysOffset || 0) > 0) ? 'P&L at Selected Horizon' : 'P&L at Expiration';
 
             // Color based on profit/loss
             borderColor = data.map(v => v >= 0 ? '#4CAF50' : '#f44336');
@@ -620,7 +639,7 @@ function updateChart(type) {
 
         case 'time':
             const timeData = Strategies.calculatePnLOverTime(currentLegs, S, days, r, sigma, contracts);
-            labels = timeData.times.map(t => `Day ${t}`);
+            labels = timeData.times;
             data = timeData.pnls;
             label = `P&L Over Time (Stock at $${S.toFixed(2)})`;
             borderColor = '#2196F3';
@@ -631,9 +650,9 @@ function updateChart(type) {
             const probData = BlackScholes.priceDistribution(S, T, r, sigma, 100);
             labels = probData.prices.map(p => p.toFixed(2));
             data = probData.probabilities.map(p => p * 100);
-            label = 'Price Probability Distribution (%)';
-            borderColor = '#9C27B0';
-            backgroundColor = 'rgba(156, 39, 176, 0.1)';
+            label = `Expiration Price Distribution (POP ${(Strategies.calculateProbabilityOfProfit(currentLegs, S, T, r, sigma) * 100).toFixed(1)}%)`;
+            borderColor = '#1976D2';
+            backgroundColor = 'rgba(25, 118, 210, 0.1)';
             break;
     }
 
@@ -662,6 +681,16 @@ function updateChart(type) {
             gradient.addColorStop(1, 'rgba(76, 175, 80, 0.1)');
             return gradient;
         };
+    } else if (type === 'probability') {
+        pnlChart.data.datasets[0].segment = {
+            borderColor: ctx => {
+                const price = parseFloat(pnlChart.data.labels[ctx.p1DataIndex]);
+                const pnl = Strategies.calculateStrategyPnL(currentLegs, price, S, T, r, sigma, contracts);
+                return pnl >= 0 ? '#4CAF50' : '#f44336';
+            }
+        };
+        pnlChart.data.datasets[0].borderColor = borderColor;
+        pnlChart.data.datasets[0].backgroundColor = backgroundColor;
     } else {
         pnlChart.data.datasets[0].borderColor = borderColor;
         pnlChart.data.datasets[0].backgroundColor = backgroundColor;
@@ -670,9 +699,22 @@ function updateChart(type) {
 
     // Update scales based on chart type
     if (type === 'probability') {
-        pnlChart.options.scales.y.title.text = 'Probability (%)';
-        pnlChart.options.scales.y.ticks.callback = (value) => value.toFixed(2) + '%';
+        pnlChart.options.scales.x.title.text = 'Stock Price at Horizon ($)';
+        pnlChart.options.scales.x.ticks.callback = function(value) {
+            const label = this.getLabelForValue(value);
+            return '$' + parseFloat(label).toFixed(0);
+        };
+        pnlChart.options.scales.y.title.text = 'Relative Probability Density';
+        pnlChart.options.scales.y.ticks.callback = (value) => value.toFixed(2);
     } else {
+        pnlChart.options.scales.x.title.text = type === 'time' ? 'Days Elapsed' : 'Stock Price ($)';
+        pnlChart.options.scales.x.ticks.callback = function(value) {
+            if (type === 'time') {
+                return `Day ${value}`;
+            }
+            const label = this.getLabelForValue(value);
+            return '$' + parseFloat(label).toFixed(0);
+        };
         pnlChart.options.scales.y.title.text = 'Profit/Loss ($)';
         pnlChart.options.scales.y.ticks.callback = (value) => '$' + value.toFixed(0);
     }
